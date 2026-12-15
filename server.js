@@ -10,6 +10,7 @@ const adminRoutes = require('./adminRoutes');
 const paymentRoutes = require('./paymentRoutes');
 const imageRoutes = require('./imageRoutes');
 const savedRoutes = require('./savedRoutes');
+const agentRoutes = require('./agentRoutes');
 
 const app = express();
 
@@ -22,19 +23,22 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' }
 }));
 
-// CORS: غير الدومينات ديالنا (+ localhost للتجربة)
+// CORS: allowlist صريحة. أي origin خارجها كيتخطى بلا Access-Control-Allow-Origin (بلا error)
 const allowedOrigins = [
   'https://usequerymix.com',
   'https://www.usequerymix.com',
-  'https://azizfanan91-lang.github.io',
-  'http://localhost:5500',
-  'http://127.0.0.1:5500'
+  'https://querymix.pages.dev'
 ];
 app.use(cors({
   origin(origin, cb) {
-    if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
-    cb(new Error('Origin غير مسموح'));
-  }
+    // بلا Origin (curl, health check, server-to-server) => كيدوز كيف كان
+    if (!origin) return cb(null, true);
+    // origin مسموح => كيرجع نفس origin؛ غير مسموح => بلا header
+    return cb(null, allowedOrigins.includes(origin));
+  },
+  methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+  // credentials ما كيناش: الفرونت كيستعمل Authorization: Bearer، بلا cookies
 }));
 
 // الحجم كيسع النصوص الطويلة + النتائج المحفوظة (100000 حرف)
@@ -56,6 +60,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/payment', paymentRoutes);
 app.use('/api/images', imageRoutes);         // /models /usage /generate
 app.use('/api/saved-results', savedRoutes);
+app.use('/api/agents', agentRoutes);
 
 // خفيف: لـ cron-job / UptimeRobot، ما كيمس DB
 app.get('/health', (req, res) => res.status(200).send('ok'));
