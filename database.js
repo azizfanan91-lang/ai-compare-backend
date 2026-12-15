@@ -1,20 +1,11 @@
 const { Pool } = require('pg');
-if (!process.env.DATABASE_URL) {
-  throw new Error('DATABASE_URL environment variable is required');
-}
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-  connectionTimeoutMillis: 10000,
-  idleTimeoutMillis: 30000
-});
-pool.on('error', (err) => {
-  console.error('خطأ غير متوقع في اتصال PostgreSQL:', err.message);
+  ssl: { rejectUnauthorized: false }
 });
 
 async function init() {
-  await pool.query('SELECT 1');
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
       id SERIAL PRIMARY KEY,
@@ -27,6 +18,7 @@ async function init() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+  // إضافة العمود إلا كانت قاعدة البيانات قديمة ومازال ماعندهاش هاد العمود
   await pool.query(`
     ALTER TABLE users ADD COLUMN IF NOT EXISTS gumroad_subscription_id TEXT;
   `);
@@ -49,23 +41,40 @@ async function init() {
     );
   `);
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS saved_results (
-      id SERIAL PRIMARY KEY,
-      user_id INTEGER NOT NULL REFERENCES users(id),
-      kind TEXT NOT NULL DEFAULT 'text',
-      title TEXT NOT NULL,
-      content TEXT NOT NULL,
-      model TEXT,
+    CREATE TABLE IF NOT EXISTS preview_usage (
+      ip TEXT NOT NULL,
+      date DATE NOT NULL,
+      count INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (ip, date)
+    );
+  `);
+  // ---- تأكيد الإيميل ----
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS email_verifications (
+      id BIGSERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at TIMESTAMPTZ NOT NULL,
+      used_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS email_verifications_user_idx ON email_verifications (user_id, created_at);`);
   await pool.query(`
-    CREATE INDEX IF NOT EXISTS saved_results_user_created_idx
-    ON saved_results (user_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS pending_premium (
+      email TEXT PRIMARY KEY,
+      subscription_id TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
   `);
+  // Supabase: بلا RLS الجداول كتبان للـ API العمومي. الباكند (DATABASE_URL) كيدوز عادي.
+  await pool.query(`ALTER TABLE IF EXISTS email_verifications ENABLE ROW LEVEL SECURITY;`);
+  await pool.query(`ALTER TABLE IF EXISTS pending_premium ENABLE ROW LEVEL SECURITY;`);
+  await pool.query(`ALTER TABLE IF EXISTS preview_usage ENABLE ROW LEVEL SECURITY;`);
   console.log('قاعدة البيانات (Postgres) جاهزة ✅');
 }
 
-pool.ready = init();
+init().catch(err => console.error('خطأ فـ تجهيز قاعدة البيانات:', err));
 
 module.exports = pool;
