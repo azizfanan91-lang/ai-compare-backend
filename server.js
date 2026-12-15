@@ -10,7 +10,6 @@ const adminRoutes = require('./adminRoutes');
 const paymentRoutes = require('./paymentRoutes');
 const imageRoutes = require('./imageRoutes');
 const savedRoutes = require('./savedRoutes');
-const agentRoutes = require('./agentRoutes');
 
 const app = express();
 
@@ -60,7 +59,6 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/payment', paymentRoutes);
 app.use('/api/images', imageRoutes);         // /models /usage /generate
 app.use('/api/saved-results', savedRoutes);
-app.use('/api/agents', agentRoutes);
 
 // خفيف: لـ cron-job / UptimeRobot، ما كيمس DB
 app.get('/health', (req, res) => res.status(200).send('ok'));
